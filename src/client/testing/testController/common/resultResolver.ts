@@ -351,8 +351,27 @@ export class PythonResultResolver implements ITestResultResolver {
 
         if (grabTestItem !== undefined) {
             const foundItem = this.findTestItemByIdEfficient(keyTemp);
-            if (foundItem?.uri) {
-                runInstance.passed(grabTestItem);
+
+            // If this test had subtests, and any of those subtests failed, mark
+            // the parent test as failed rather than passed.
+            const subtestStats = this.subTestStats.get(keyTemp);
+            if (subtestStats && subtestStats.failed > 0) {
+                const msgText = `${subtestStats.failed} subtest(s) failed`;
+                const message = new TestMessage(msgText);
+                if (foundItem?.uri && foundItem.range) {
+                    message.location = new Location(foundItem.uri, foundItem.range);
+                }
+                runInstance.failed(grabTestItem, message);
+            } else {
+                if (foundItem?.uri) {
+                    runInstance.passed(grabTestItem);
+                }
+            }
+
+            // Clean up any recorded subtest stats for this parent test now that
+            // we've finalized its outcome.
+            if (subtestStats) {
+                this.subTestStats.delete(keyTemp);
             }
         }
     }
